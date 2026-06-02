@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>GBA Cloud</title>
+    <style>
+        /* --- MODERN "GLASS" THEME --- */
+        :root {
+            --primary: #7C4DFF;
+            --bg: #050505;
+            --surface: rgba(30, 30, 35, 0.6);
+        }
+
+        * {
+            box-sizing: border-box;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            background-image: radial-gradient(circle at 50% 10%, #2a1a4a 0%, #000 60%);
+        }
+
+        /* --- EMULATOR VIEWPORT --- */
+        #game {
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        /* --- LAUNCHER UI --- */
+        #launcher {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+
+        .card {
+            background: var(--surface);
+            padding: 2.5rem;
+            border-radius: 28px;
+            width: 90%;
+            max-width: 380px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 40px 80px rgba(0, 0, 0, 0.8);
+            text-align: center;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 2rem;
+            letter-spacing: -1px;
+        }
+
+        p {
+            color: #aaa;
+            font-size: 0.95rem;
+            margin-bottom: 30px;
+            line-height: 1.5;
+        }
+
+        /* DROP ZONE */
+        .drop-zone {
+            border: 2px dashed #444;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: 0.2s;
+            cursor: pointer;
+        }
+
+        .drop-zone:hover,
+        .drop-zone.active {
+            border-color: var(--primary);
+            background: rgba(124, 77, 255, 0.1);
+        }
+
+        .drop-label {
+            display: block;
+            font-size: 0.85rem;
+            color: #888;
+            pointer-events: none;
+        }
+
+        .file-name {
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-top: 5px;
+            display: block;
+        }
+
+        /* ACTION BUTTON */
+        .btn-launch {
+            background: #fff;
+            color: #000;
+            padding: 18px;
+            border-radius: 16px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            width: 100%;
+            border: none;
+            cursor: pointer;
+            opacity: 0.5;
+            pointer-events: none;
+            transform: scale(0.98);
+            transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .btn-launch.ready {
+            opacity: 1;
+            pointer-events: all;
+            transform: scale(1);
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.3);
+        }
+
+        /* SETTINGS TOGGLE */
+        .settings-link {
+            margin-top: 20px;
+            font-size: 0.8rem;
+            color: #555;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        #bios-row {
+            display: none;
+            margin-bottom: 20px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* HIDDEN INPUTS */
+        input[type="file"] {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- LAUNCHER OVERLAY -->
+    <div id="launcher">
+        <div class="card">
+            <h1>GBA Cloud</h1>
+            <p>Netlify Optimized Edition.<br>Supports .gba .gb .gbc</p>
+
+            <!-- GAME SELECTOR -->
+            <div class="drop-zone" id="drop-game" onclick="document.getElementById('in-game').click()">
+                <span class="drop-label">TAP TO SELECT GAME FILE</span>
+                <span class="file-name" id="label-game">No File Selected</span>
+            </div>
+
+            <!-- BIOS SELECTOR (Hidden by default) -->
+            <div id="bios-row">
+                <div class="drop-zone" onclick="document.getElementById('in-bios').click()"
+                    style="padding:15px; border-color:#333;">
+                    <span class="drop-label">CUSTOM BIOS (.BIN)</span>
+                    <span class="file-name" id="label-bios">Using Default HLE</span>
+                </div>
+            </div>
+
+            <!-- START BUTTON -->
+            <button class="btn-launch" id="btn-start" onclick="bootEngine()">Start Engine</button>
+
+            <div class="settings-link"
+                onclick="document.getElementById('bios-row').style.display='block'; this.style.display='none'">
+                + Add Custom BIOS
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME CONTAINER -->
+    <div id="game"></div>
+
+    <!-- HIDDEN INPUTS -->
+    <input type="file" id="in-game" accept=".gba,.gb,.gbc,.zip" onchange="handleGame(this)">
+    <input type="file" id="in-bios" accept=".bin" onchange="handleBios(this)">
+
+    <!-- LOGIC -->
+    <script>
+        let gameUrl = null;
+        let biosUrl = null;
+        let coreType = 'gba'; // Default
+
+        // 1. GAME HANDLER
+        function handleGame(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            // Create Instant Blob
+            gameUrl = URL.createObjectURL(file);
+
+            // Auto-Detect Core
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (ext === 'gb' || ext === 'gbc') {
+                coreType = 'gb'; // Switch to GameBoy Color mode
+            } else {
+                coreType = 'gba';
+            }
+
+            // Update UI
+            document.getElementById('label-game').innerText = file.name;
+            document.getElementById('drop-game').classList.add('active');
+            document.getElementById('btn-start').classList.add('ready');
+        }
+
+        // 2. BIOS HANDLER
+        function handleBios(input) {
+            const file = input.files[0];
+            if (!file) return;
+            biosUrl = URL.createObjectURL(file);
+            document.getElementById('label-bios').innerText = "BIOS LOADED";
+        }
+
+        // 3. BOOT SEQUENCE
+        function bootEngine() {
+            // Hide Menu
+            const menu = document.getElementById('launcher');
+            menu.style.transform = 'scale(1.1)';
+            menu.style.opacity = '0';
+            setTimeout(() => menu.style.display = 'none', 500);
+
+            // Configure EmulatorJS
+            window.EJS_player = '#game';
+            window.EJS_core = coreType; // Dynamic Core
+            window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+            window.EJS_startOnLoaded = true;
+            window.EJS_gameUrl = gameUrl;
+
+            if (biosUrl) {
+                window.EJS_biosUrl = biosUrl;
+            }
+
+            // Clean UI Buttons
+            window.EJS_Buttons = { play: false, restart: true, save: true, load: true, settings: true, fullscreen: true };
+
+            // INJECT SCRIPT (Starts Download)
+            const script = document.createElement('script');
+            script.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
+            document.body.appendChild(script);
+        }
+
+        // 4. DRAG AND DROP SUPPORT
+        window.ondragover = e => e.preventDefault();
+        window.ondrop = e => {
+            e.preventDefault();
+            document.getElementById('in-game').files = e.dataTransfer.files;
+            handleGame(document.getElementById('in-game'));
+        };
+    </script>
+</body>
+
+</html>
